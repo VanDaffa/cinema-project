@@ -50,7 +50,7 @@ export const handler = async (event) => {
         // Mengurangi jumlah pemanggilan function dan beban ke TMDB.
         ...(res.ok && {
           'Cache-Control': 'public, max-age=300',
-          'Netlify-CDN-Cache-Control': 'public, max-age=300, stale-while-revalidate=3600',
+          'Netlify-CDN-Cache-Control': 'public, max-age=300, stale-while-revalidate=3600, durable',
         }),
       },
       body,

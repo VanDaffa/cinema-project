@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import { useWatchlist } from '../context/WatchlistContext';
+import PosterImage from './PosterImage';
 import { getDisplayTitle } from '../utils/title';
 
 import { HiStar, HiHeart, HiOutlineHeart, HiCheckCircle } from 'react-icons/hi2';
@@ -53,7 +54,7 @@ const MovieCard = ({ movie, mediaTypeOverride = '', className = '', onWatchlistC
             release_date: releaseDate,
             vote_average: movie.vote_average,
           },
-          { status: 'watchlist' }
+          { status: 'watchlist' },
         );
         toast.success(`"${title}" ditambahkan ke Watchlist.`);
         if (onWatchlistChange) onWatchlistChange(movie.id, mediaType, 'watchlist');
@@ -72,13 +73,10 @@ const MovieCard = ({ movie, mediaTypeOverride = '', className = '', onWatchlistC
       className={`group relative block rounded-xl overflow-hidden bg-slate-800/80 border border-slate-800 hover:border-slate-600 shadow-md transition-all duration-300 hover:-translate-y-1 ${className}`}
     >
       <div className="aspect-[2/3] w-full overflow-hidden bg-slate-900 relative">
-        <img
-          src={
-            movie.poster_path
-              ? `https://image.tmdb.org/t/p/w500${movie.poster_path}`
-              : 'https://via.placeholder.com/500x750/1e293b/94a3b8?text=No+Poster'
-          }
-          alt={title}
+        <PosterImage
+          path={movie.poster_path}
+          title={title}
+          size="w500"
           loading="lazy"
           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
@@ -105,15 +103,15 @@ const MovieCard = ({ movie, mediaTypeOverride = '', className = '', onWatchlistC
             savedStatus === 'watched'
               ? 'Sudah Ditonton (Klik untuk hapus dari koleksi)'
               : savedStatus === 'watchlist'
-              ? 'Hapus dari Watchlist'
-              : 'Simpan ke Watchlist'
+                ? 'Hapus dari Watchlist'
+                : 'Simpan ke Watchlist'
           }
           className={`absolute top-2.5 right-2.5 p-2 rounded-full backdrop-blur-sm border transition-all duration-200 z-10 ${
             savedStatus === 'watched'
               ? 'bg-emerald-600/90 border-emerald-500 text-white'
               : savedStatus === 'watchlist'
-              ? 'bg-red-600/90 border-red-500 text-white'
-              : 'bg-slate-950/75 border-slate-700/70 text-slate-200 hover:bg-red-600 hover:border-red-500 hover:text-white'
+                ? 'bg-red-600/90 border-red-500 text-white'
+                : 'bg-slate-950/75 border-slate-700/70 text-slate-200 hover:bg-red-600 hover:border-red-500 hover:text-white'
           }`}
         >
           {savedStatus === 'watched' ? (
@@ -135,9 +133,7 @@ const MovieCard = ({ movie, mediaTypeOverride = '', className = '', onWatchlistC
           <div className="flex items-center justify-between text-xs text-slate-400 mt-1 font-medium">
             <span>{year}</span>
             {movie.userRating > 0 && (
-              <span className="text-emerald-400 font-semibold">
-                Skormu: {movie.userRating}/10
-              </span>
+              <span className="text-emerald-400 font-semibold">Skormu: {movie.userRating}/10</span>
             )}
           </div>
         </div>

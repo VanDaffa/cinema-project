@@ -26,6 +26,24 @@ const requests = {
   searchMovies: (query) => `/search/movie?query=${encodeURIComponent(query)}`,
 };
 
+// GET dengan cache singkat di memori. Dua komponen yang meminta URL yang sama pada saat
+// bersamaan (mis. hero dan baris "Trending") hanya memicu satu request, dan membuka kembali
+// beranda dalam beberapa menit tidak mengulang request. Hasil yang gagal tidak disimpan.
+const RESPONSE_CACHE_TTL_MS = 5 * 60 * 1000;
+const responseCache = new Map();
+
+export const cachedGet = (url, ttlMs = RESPONSE_CACHE_TTL_MS) => {
+  const hit = responseCache.get(url);
+  if (hit && hit.expires > Date.now()) return hit.promise;
+
+  const promise = instance.get(url).catch((error) => {
+    responseCache.delete(url);
+    throw error;
+  });
+  responseCache.set(url, { promise, expires: Date.now() + ttlMs });
+  return promise;
+};
+
 const tmdbService = {
   // Item daftar datang dengan judul internasional + sinopsis Inggris. Untuk item yang diminta,
   // ambil sinopsis bahasa Indonesia; bila kosong, sinopsis Inggris tetap dipakai.

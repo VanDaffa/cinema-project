@@ -1,5 +1,6 @@
 import React from 'react';
 import SectionHeading from './SectionHeading';
+import PosterImage from '../PosterImage';
 
 // Daftar season khusus serial TV
 const SeasonList = ({ seasons, fallbackPosterPath }) => (
@@ -12,15 +13,11 @@ const SeasonList = ({ seasons, fallbackPosterPath }) => (
           key={season.id}
           className="flex gap-4 bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 items-center"
         >
-          <img
-            src={
-              season.poster_path
-                ? `https://image.tmdb.org/t/p/w300${season.poster_path}`
-                : fallbackPosterPath
-                  ? `https://image.tmdb.org/t/p/w300${fallbackPosterPath}`
-                  : 'https://via.placeholder.com/150x225/1e293b/94a3b8?text=Season'
-            }
-            alt={season.name}
+          <PosterImage
+            path={season.poster_path || fallbackPosterPath}
+            title={season.name}
+            size="w300"
+            showTitle={false}
             className="w-16 h-24 object-cover rounded-xl bg-slate-800 shrink-0"
           />
           <div className="min-w-0 flex-1">

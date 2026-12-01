@@ -1,6 +1,7 @@
 import React from 'react';
 import { HiSparkles, HiXMark, HiStar, HiArrowPath, HiInformationCircle } from 'react-icons/hi2';
 import { getDisplayTitle } from '../../utils/title';
+import PosterImage from '../PosterImage';
 
 // Jendela spotlight hasil "Pilihkan ... Acak"
 const RandomPickModal = ({ pick, isPicking, onClose, onRandomizeAgain, onViewDetail }) => (
@@ -23,9 +24,10 @@ const RandomPickModal = ({ pick, isPicking, onClose, onRandomizeAgain, onViewDet
       </div>
 
       <div className="p-5 flex flex-col sm:flex-row gap-5 items-center sm:items-start">
-        <img
-          src={`https://image.tmdb.org/t/p/w500${pick.poster_path}`}
-          alt={getDisplayTitle(pick)}
+        <PosterImage
+          path={pick.poster_path}
+          title={getDisplayTitle(pick)}
+          size="w500"
           className="w-36 aspect-[2/3] object-cover rounded-xl shadow-lg border border-slate-700 shrink-0"
         />
         <div className="flex-1 text-center sm:text-left min-w-0">

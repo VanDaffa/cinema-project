@@ -1,5 +1,6 @@
 import React from 'react';
 import { HiStar } from 'react-icons/hi2';
+import PosterImage from '../PosterImage';
 
 // Bagian atas halaman: backdrop, poster, judul, info singkat, dan tombol aksi (children)
 const DetailHero = ({ detail, mediaType, title, secondaryTitle, releaseYear, children }) => (
@@ -16,13 +17,10 @@ const DetailHero = ({ detail, mediaType, title, secondaryTitle, releaseYear, chi
     <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#0f172a] to-transparent" />
 
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 flex flex-col md:flex-row gap-8 lg:gap-10 items-center md:items-start">
-      <img
-        src={
-          detail.poster_path
-            ? `https://image.tmdb.org/t/p/w500${detail.poster_path}`
-            : 'https://via.placeholder.com/500x750/1e293b/94a3b8?text=No+Poster'
-        }
-        alt={title}
+      <PosterImage
+        path={detail.poster_path}
+        title={title}
+        size="w500"
         className="w-52 sm:w-60 lg:w-72 aspect-[2/3] object-cover rounded-2xl shadow-2xl border border-slate-700/60 shrink-0"
       />
 

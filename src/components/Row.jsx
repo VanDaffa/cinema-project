@@ -1,26 +1,37 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import axios from '../services/tmdb';
+import { cachedGet } from '../services/tmdb';
+import useNearViewport from '../hooks/useNearViewport';
 import MovieCard from './MovieCard';
 import { HiChevronLeft, HiChevronRight } from 'react-icons/hi2';
 
-const Row = ({ title, fetchUrl, isLargeRow = false, icon = null, genreId = '', mediaType = '' }) => {
+const Row = ({
+  title,
+  fetchUrl,
+  isLargeRow = false,
+  icon = null,
+  genreId = '',
+  mediaType = '',
+}) => {
   const [movies, setMovies] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isLeftEnd, setIsLeftEnd] = useState(true);
   const [isRightEnd, setIsRightEnd] = useState(false);
 
   const sliderRef = useRef(null);
+  // Data baris baru diambil saat baris mendekati layar, bukan semuanya saat beranda dibuka
+  const [sectionRef, isNear] = useNearViewport();
   const resolvedMediaType =
     mediaType || (fetchUrl?.includes('/tv') ? 'tv' : fetchUrl?.includes('/movie') ? 'movie' : '');
 
   useEffect(() => {
+    if (!isNear) return undefined;
     let isMounted = true;
 
     async function fetchData() {
       setLoading(true);
       try {
-        const request = await axios.get(fetchUrl);
+        const request = await cachedGet(fetchUrl);
         const filtered = (request.data.results || []).filter((m) => m.poster_path);
         if (isMounted) {
           setMovies(filtered);
@@ -36,7 +47,7 @@ const Row = ({ title, fetchUrl, isLargeRow = false, icon = null, genreId = '', m
     return () => {
       isMounted = false;
     };
-  }, [fetchUrl, title]);
+  }, [fetchUrl, title, isNear]);
 
   const handleScroll = () => {
     if (!sliderRef.current) return;
@@ -79,7 +90,7 @@ const Row = ({ title, fetchUrl, isLargeRow = false, icon = null, genreId = '', m
     : 'w-36 sm:w-40 md:w-44 shrink-0';
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 relative z-20">
+    <section ref={sectionRef} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 relative z-20">
       <div className="flex items-center justify-between gap-4 mb-4">
         <div className="flex items-center gap-3">
           <span className="w-1 h-6 bg-red-600 rounded-full shrink-0" />
