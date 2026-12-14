@@ -34,10 +34,16 @@ const SearchScreen = () => {
   };
 
   return (
-    <div className="bg-[#0f172a] min-h-screen text-white flex flex-col">
+    <div className="bg-[#090D16] min-h-screen text-[#F1F5F9] flex flex-col relative overflow-x-hidden">
+      {/* Subtle Ambient Top Spotlight */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-gradient-to-b from-red-950/20 via-[#090D16]/60 to-transparent"
+      />
+
       <Navbar />
 
-      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-24 pb-14">
+      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-24 pb-16 relative z-10">
         <SearchHeader
           pageHeading={search.pageHeading}
           loading={loading}
@@ -50,7 +56,7 @@ const SearchScreen = () => {
         />
 
         {/* Panel Pencarian, Sakelar 3 Kategori & Filter */}
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 mb-8 shadow-lg">
+        <div className="bg-[#111827]/85 backdrop-blur-xl border border-white/10 rounded-2xl p-4 sm:p-5 mb-8 shadow-2xl shadow-black/40">
           <div className="flex flex-col lg:flex-row gap-3">
             <MediaTypeSwitch mediaType={mediaType} onSwitch={search.switchMediaType} />
             <SearchForm
@@ -71,6 +77,8 @@ const SearchScreen = () => {
               minRating={search.minRating}
               sortBy={search.sortBy}
               sortDisabled={Boolean(search.activeQuery.trim())}
+              activeQuery={search.activeQuery}
+              onClearQuery={search.clearQuery}
               onGenreChange={search.changeGenre}
               onYearChange={search.changeYear}
               onRatingChange={search.changeMinRating}

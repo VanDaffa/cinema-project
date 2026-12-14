@@ -3,13 +3,13 @@
 @layer base {
   html {
     scroll-behavior: smooth;
-    background-color: #0f172a;
-    color: #f8fafc;
+    background-color: #090D16;
+    color: #F1F5F9;
   }
 
   body {
-    background-color: #0f172a;
-    color: #f8fafc;
+    background-color: #090D16;
+    color: #F1F5F9;
     margin: 0;
     padding: 0;
     font-family: 'Poppins', sans-serif;
@@ -23,6 +23,13 @@
   &::-webkit-scrollbar {
     display: none;
   }
+}
+
+@utility glass-panel {
+  background-color: rgba(17, 24, 39, 0.78);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 /* Smooth Scroll Global */
@@ -71,13 +78,47 @@ html {
   animation: topProgress 0.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
+/* Animasi Transisi Konten Filter Genre & Kartu Poster Progresif */
+@keyframes panelEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-panel-enter {
+  animation: panelEnter 0.36s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes cardReveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-card-reveal {
+  animation: cardReveal 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--stagger-index, 0) * 24ms);
+}
+
 /* Hormati pengaturan perangkat dengan mode hemat daya / kurangi gerakan */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
   .animate-page-enter,
-  .animate-top-progress {
+  .animate-top-progress,
+  .animate-panel-enter,
+  .animate-card-reveal {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;

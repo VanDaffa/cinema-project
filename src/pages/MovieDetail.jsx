@@ -1,11 +1,13 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, useLocation, useSearchParams } from 'react-router-dom';
 import { getDisplayTitle, getSecondaryTitle } from '../utils/title';
 import { useAuth } from '../context/AuthContext';
 import useMediaDetail from '../hooks/useMediaDetail';
 import useJournal from '../hooks/useJournal';
+import useWindowScrolled from '../hooks/useWindowScrolled';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import PosterImage from '../components/PosterImage';
 import DetailSkeleton from '../components/detail/DetailSkeleton';
 import DetailNotFound from '../components/detail/DetailNotFound';
 import DetailHero from '../components/detail/DetailHero';
@@ -18,11 +20,14 @@ import JournalPanel from '../components/detail/JournalPanel';
 import WhereToWatch from '../components/detail/WhereToWatch';
 import ProductionInfo from '../components/detail/ProductionInfo';
 import { CollectionSection, RecommendationSection } from '../components/detail/RelatedSections';
+import { HiPlay, HiPlus, HiCheck, HiCheckCircle, HiStar } from 'react-icons/hi2';
 
 const MovieDetail = () => {
   const { id } = useParams();
   const location = useLocation();
   const [searchParams] = useSearchParams();
+  const showStickyBar = useWindowScrolled(420);
+  const [isTheaterMode, setIsTheaterMode] = useState(false);
 
   const mediaType = location.pathname.startsWith('/tv/') ? 'tv' : 'movie';
   const shouldAutoPlay = searchParams.get('play') === 'true';
@@ -41,12 +46,12 @@ const MovieDetail = () => {
 
   useEffect(() => {
     window.scrollTo(0, 0);
+    setIsTheaterMode(false);
   }, [id, mediaType]);
 
   const title = getDisplayTitle(detail);
   const releaseDate = detail?.release_date || detail?.first_air_date || '';
   const releaseYear = releaseDate ? releaseDate.slice(0, 4) : 'TBA';
-  // Judul pendamping: judul internasional untuk film Indonesia, judul asli untuk film asing
   const secondaryTitle = getSecondaryTitle(detail);
   const localizedTitle = detail?.localizedTitle || '';
   const showLocalizedTitle =
@@ -61,8 +66,102 @@ const MovieDetail = () => {
     mediaType === 'tv' ? (detail.seasons || []).filter((s) => s.episode_count > 0) : [];
 
   return (
-    <div className="bg-[#0f172a] min-h-screen text-white flex flex-col">
+    <div className="bg-[#090D16] min-h-screen text-[#F1F5F9] flex flex-col relative">
       <Navbar />
+
+      {/* Theater Mode Dim-Lights Backdrop Overlay */}
+      {isTheaterMode && (
+        <div
+          onClick={() => setIsTheaterMode(false)}
+          aria-hidden="true"
+          className="fixed inset-0 bg-black/80 backdrop-blur-[2px] z-30 transition-opacity duration-300"
+        />
+      )}
+
+      {/* Sticky Quick-Action Sub-Bar */}
+      <div
+        className={`fixed top-16 inset-x-0 z-40 bg-[#090D16]/90 backdrop-blur-xl border-b border-white/10 shadow-2xl shadow-black/50 transition-all duration-300 ${
+          showStickyBar && !isTheaterMode
+            ? 'translate-y-0 opacity-100'
+            : '-translate-y-full opacity-0 pointer-events-none'
+        }`}
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <PosterImage
+              path={detail.poster_path}
+              title={title}
+              size="w92"
+              showTitle={false}
+              className="w-7 h-10 object-cover rounded-md border border-white/15 shrink-0"
+            />
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-[#F1F5F9] truncate">{title}</p>
+              <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                <span>{releaseYear}</span>
+                <span>•</span>
+                <span className="inline-flex items-center gap-0.5 text-amber-400 font-semibold">
+                  <HiStar className="w-3 h-3" />
+                  {detail.vote_average ? detail.vote_average.toFixed(1) : 'N/A'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {mainTrailerKey && (
+              <a
+                href="#video-player-section"
+                className="inline-flex items-center gap-1.5 bg-red-600 hover:bg-red-500 text-white text-xs font-semibold px-3.5 py-1.5 rounded-full transition-colors"
+              >
+                <HiPlay className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Trailer</span>
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={journal.toggleWatchlist}
+              disabled={journal.isSaving}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                journal.journalStatus === 'watchlist'
+                  ? 'bg-red-600/20 border-red-500/50 text-red-300'
+                  : 'bg-white/5 border-white/15 text-[#F1F5F9] hover:bg-white/10'
+              }`}
+            >
+              {journal.journalStatus === 'watchlist' ? (
+                <>
+                  <HiCheck className="w-3.5 h-3.5 text-red-400" />
+                  <span>Di Watchlist</span>
+                </>
+              ) : (
+                <>
+                  <HiPlus className="w-3.5 h-3.5" />
+                  <span>Watchlist</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={journal.markAsWatched}
+              disabled={journal.isSaving}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                journal.journalStatus === 'watched'
+                  ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300'
+                  : 'bg-white/5 border-white/15 text-[#F1F5F9] hover:bg-white/10'
+              }`}
+            >
+              <HiCheckCircle
+                className={`w-3.5 h-3.5 ${
+                  journal.journalStatus === 'watched' ? 'text-emerald-400' : 'text-slate-400'
+                }`}
+              />
+              <span className="hidden md:inline">
+                {journal.journalStatus === 'watched' ? 'Sudah Ditonton' : 'Selesai'}
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
 
       <DetailHero
         detail={detail}
@@ -93,6 +192,8 @@ const MovieDetail = () => {
                 mainTrailerKey={mainTrailerKey}
                 title={title}
                 shouldAutoPlay={shouldAutoPlay}
+                isTheaterMode={isTheaterMode}
+                onToggleTheaterMode={() => setIsTheaterMode((prev) => !prev)}
               />
             )}
 

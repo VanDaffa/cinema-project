@@ -8,7 +8,13 @@ import { getDisplayTitle } from '../utils/title';
 
 import { HiStar, HiHeart, HiOutlineHeart, HiCheckCircle } from 'react-icons/hi2';
 
-const MovieCard = ({ movie, mediaTypeOverride = '', className = '', onWatchlistChange = null }) => {
+const MovieCard = ({
+  movie,
+  mediaTypeOverride = '',
+  className = '',
+  onWatchlistChange = null,
+  isRanked = false,
+}) => {
   const { user } = useAuth();
   const { getStatus, saveEntry, removeEntry } = useWatchlist();
   const [isSaving, setIsSaving] = useState(false);
@@ -70,9 +76,9 @@ const MovieCard = ({ movie, mediaTypeOverride = '', className = '', onWatchlistC
   return (
     <Link
       to={detailPath}
-      className={`group relative block rounded-xl overflow-hidden bg-slate-800/80 border border-slate-800 hover:border-slate-600 shadow-md transition-all duration-300 hover:-translate-y-1 ${className}`}
+      className={`group relative block rounded-2xl overflow-hidden bg-[#111827]/90 border border-white/10 hover:border-white/25 shadow-xl shadow-black/40 transition-all duration-300 hover:-translate-y-1.5 ${className}`}
     >
-      <div className="aspect-[2/3] w-full overflow-hidden bg-slate-900 relative">
+      <div className="aspect-[2/3] w-full overflow-hidden bg-[#090D16] relative">
         <PosterImage
           path={movie.poster_path}
           title={title}
@@ -83,12 +89,12 @@ const MovieCard = ({ movie, mediaTypeOverride = '', className = '', onWatchlistC
 
         {/* Badge Rating & Tipe Tayangan di Kiri Atas */}
         <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-          <div className="flex items-center gap-1 bg-slate-950/80 backdrop-blur-sm border border-slate-700/70 px-2 py-0.5 rounded-md text-xs font-semibold text-amber-400">
+          <div className="flex items-center gap-1 bg-[#090D16]/85 backdrop-blur-md border border-white/10 px-2 py-0.5 rounded-lg text-xs font-semibold text-amber-400">
             <HiStar className="w-3.5 h-3.5 shrink-0" />
             <span>{rating}</span>
           </div>
           {mediaType === 'tv' && (
-            <span className="bg-red-600/90 backdrop-blur-sm text-white text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md">
+            <span className="bg-red-600/90 backdrop-blur-md text-white text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-lg">
               TV
             </span>
           )}
@@ -106,12 +112,12 @@ const MovieCard = ({ movie, mediaTypeOverride = '', className = '', onWatchlistC
                 ? 'Hapus dari Watchlist'
                 : 'Simpan ke Watchlist'
           }
-          className={`absolute top-2.5 right-2.5 p-2 rounded-full backdrop-blur-sm border transition-all duration-200 z-10 ${
+          className={`absolute top-2.5 right-2.5 p-2 rounded-full backdrop-blur-md border transition-all duration-200 z-10 ${
             savedStatus === 'watched'
-              ? 'bg-emerald-600/90 border-emerald-500 text-white'
+              ? 'bg-emerald-600/90 border-emerald-400/60 text-white'
               : savedStatus === 'watchlist'
-                ? 'bg-red-600/90 border-red-500 text-white'
-                : 'bg-slate-950/75 border-slate-700/70 text-slate-200 hover:bg-red-600 hover:border-red-500 hover:text-white'
+                ? 'bg-red-600/90 border-red-400/60 text-white'
+                : 'bg-[#090D16]/75 border-white/15 text-slate-200 hover:bg-red-600 hover:border-red-500 hover:text-white'
           }`}
         >
           {savedStatus === 'watched' ? (
@@ -124,10 +130,14 @@ const MovieCard = ({ movie, mediaTypeOverride = '', className = '', onWatchlistC
         </button>
 
         {/* Overlay Gradient & Judul */}
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent opacity-85 group-hover:opacity-95 transition-opacity" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#090D16] via-[#090D16]/35 to-transparent opacity-90 group-hover:opacity-95 transition-opacity" />
 
-        <div className="absolute inset-x-0 bottom-0 p-3.5 flex flex-col justify-end">
-          <h3 className="text-sm font-semibold text-white line-clamp-2 leading-snug group-hover:text-red-400 transition-colors">
+        <div
+          className={`absolute inset-x-0 bottom-0 py-3.5 pr-3.5 ${
+            isRanked ? 'pl-7 sm:pl-8' : 'pl-3.5'
+          } flex flex-col justify-end`}
+        >
+          <h3 className="text-sm font-semibold text-[#F1F5F9] line-clamp-2 leading-snug group-hover:text-red-400 transition-colors">
             {title}
           </h3>
           <div className="flex items-center justify-between text-xs text-slate-400 mt-1 font-medium">
