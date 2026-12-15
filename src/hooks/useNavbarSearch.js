@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { tmdbService } from '../services/tmdb';
 import {
@@ -7,6 +7,11 @@ import {
   removeSearchHistoryItem,
   clearSearchHistory,
 } from '../utils/history';
+
+const isAbortError = (error) =>
+  error?.name === 'AbortError' ||
+  error?.name === 'CanceledError' ||
+  error?.code === 'ERR_CANCELED';
 
 // Seluruh logika pencarian di navbar: live search multi-kategori, riwayat, trending,
 // pintasan keyboard (Ctrl+K atau "/"), serta panel pencarian desktop & mobile.
@@ -28,9 +33,26 @@ export default function useNavbarSearch() {
   const searchRef = useRef(null);
   const desktopInputRef = useRef(null);
 
+  // Pelacak pembatalan dan urutan request untuk mencegah race condition pada live search
+  const searchAbortControllerRef = useRef(null);
+  const searchRequestIdRef = useRef(0);
+
+  // Pelacak request trending cepat agar tidak dipanggil ganda saat panel dibuka berulang
+  const trendingAbortRef = useRef(null);
+  const trendingInFlightRef = useRef(false);
+
   // Muat riwayat pencarian saat komponen dipasang
   useEffect(() => {
     setSearchHistory(getSearchHistory());
+  }, []);
+
+  // Batalkan request trending jika komponen dilepas
+  useEffect(() => {
+    return () => {
+      if (trendingAbortRef.current) {
+        trendingAbortRef.current.abort();
+      }
+    };
   }, []);
 
   // Tutup dropdown & panel mobile saat berpindah halaman
@@ -51,19 +73,29 @@ export default function useNavbarSearch() {
   }, []);
 
   // Muat daftar trending singkat secara lazy saat panel pencarian pertama kali dibuka
-  const openPanel = async () => {
+  const openPanel = useCallback(async () => {
     setShowDropdown(true);
     setSearchHistory(getSearchHistory());
 
-    if (trendingQuick.length === 0) {
+    if (trendingQuick.length === 0 && !trendingInFlightRef.current) {
+      trendingInFlightRef.current = true;
+      const controller = new AbortController();
+      trendingAbortRef.current = controller;
+
       try {
-        const list = await tmdbService.getTrendingQuick();
-        setTrendingQuick(list);
+        const list = await tmdbService.getTrendingQuick({ signal: controller.signal });
+        if (!controller.signal.aborted) {
+          setTrendingQuick(list);
+        }
       } catch (err) {
-        console.error('Gagal memuat trending cepat:', err);
+        if (!isAbortError(err)) {
+          console.error('Gagal memuat trending cepat:', err);
+        }
+      } finally {
+        trendingInFlightRef.current = false;
       }
     }
-  };
+  }, [trendingQuick.length]);
 
   // Pintasan Keyboard Global ('/' atau 'Ctrl+K' untuk fokus pencarian, 'Escape' untuk tutup)
   useEffect(() => {
@@ -97,36 +129,70 @@ export default function useNavbarSearch() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [trendingQuick.length]);
+  }, [openPanel]);
 
-  // Live Search Multi-Kategori (Film, Serial TV, dan Pemeran)
+  // Live Search Multi-Kategori (Film, Serial TV, dan Pemeran) dengan AbortController & Request ID
   useEffect(() => {
+    // Batalkan request sebelumnya yang masih berjalan setiap kali kata kunci berubah
+    if (searchAbortControllerRef.current) {
+      searchAbortControllerRef.current.abort();
+      searchAbortControllerRef.current = null;
+    }
+
+    const requestId = ++searchRequestIdRef.current;
     const trimmed = searchTerm.trim();
+
     if (!trimmed) {
       setMediaResults([]);
       setPersonResults([]);
       setSearchError('');
-      return;
+      setIsSearching(false);
+      return undefined;
     }
 
     const delayDebounce = setTimeout(async () => {
+      const controller = new AbortController();
+      searchAbortControllerRef.current = controller;
+
       setIsSearching(true);
       setSearchError('');
       setShowDropdown(true);
 
       try {
-        const data = await tmdbService.searchMulti({ query: trimmed, page: 1 });
+        const data = await tmdbService.searchMulti(
+          { query: trimmed, page: 1 },
+          { signal: controller.signal }
+        );
+
+        // Abaikan respons jika request telah dibatalkan atau sudah digantikan kata kunci baru
+        if (controller.signal.aborted || requestId !== searchRequestIdRef.current) {
+          return;
+        }
+
         setMediaResults((data.mediaResults || []).slice(0, 4));
         setPersonResults((data.personResults || []).slice(0, 3));
       } catch (error) {
-        console.error('Live search error:', error);
-        setSearchError('Gagal memuat hasil pencarian. Periksa koneksimu.');
+        if (isAbortError(error) || controller.signal.aborted) {
+          return;
+        }
+        if (requestId === searchRequestIdRef.current) {
+          console.error('Live search error:', error);
+          setSearchError('Gagal memuat hasil pencarian. Periksa koneksimu.');
+        }
       } finally {
-        setIsSearching(false);
+        if (!controller.signal.aborted && requestId === searchRequestIdRef.current) {
+          setIsSearching(false);
+        }
       }
     }, 320);
 
-    return () => clearTimeout(delayDebounce);
+    return () => {
+      clearTimeout(delayDebounce);
+      if (searchAbortControllerRef.current) {
+        searchAbortControllerRef.current.abort();
+        searchAbortControllerRef.current = null;
+      }
+    };
   }, [searchTerm]);
 
   const recordSearchTerm = (term) => {
@@ -163,6 +229,8 @@ export default function useNavbarSearch() {
     setSearchTerm('');
     setMediaResults([]);
     setPersonResults([]);
+    setSearchError('');
+    setIsSearching(false);
     desktopInputRef.current?.focus();
   };
 
@@ -171,6 +239,8 @@ export default function useNavbarSearch() {
     setSearchTerm('');
     setMediaResults([]);
     setPersonResults([]);
+    setSearchError('');
+    setIsSearching(false);
   };
 
   const selectTrending = (item) => {

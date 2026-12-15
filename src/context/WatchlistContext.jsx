@@ -1,4 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { loadFirestore } from '../firebase';
 import { useAuth } from './AuthContext';
 
@@ -16,6 +24,21 @@ export function WatchlistProvider({ children }) {
 
   const [entries, setEntries] = useState(() => new Map());
   const [loading, setLoading] = useState(true);
+  const [pendingIds, setPendingIds] = useState([]);
+
+  // Kunci sinkron per item agar klik beruntun tidak memicu penulisan ganda ke Firestore
+  const pendingKeysRef = useRef(new Set());
+  // Melacak ID dokumen format lama yang benar-benar ada agar tidak melakukan deleteDoc sia-sia
+  const legacyMovieIdsRef = useRef(new Set());
+
+  const setKeyPending = useCallback((key, isBusy) => {
+    if (isBusy) {
+      pendingKeysRef.current.add(key);
+    } else {
+      pendingKeysRef.current.delete(key);
+    }
+    setPendingIds(Array.from(pendingKeysRef.current));
+  }, []);
 
   // Satu listener untuk seluruh watchlist milik pengguna.
   // Menggantikan getDoc per kartu yang sebelumnya dipanggil berulang-ulang.
@@ -23,6 +46,9 @@ export function WatchlistProvider({ children }) {
   useEffect(() => {
     if (!uid) {
       setEntries(new Map());
+      legacyMovieIdsRef.current.clear();
+      pendingKeysRef.current.clear();
+      setPendingIds([]);
       setLoading(false);
       return undefined;
     }
@@ -40,6 +66,7 @@ export function WatchlistProvider({ children }) {
           collection(db, 'users', uid, 'watchlist'),
           (snapshot) => {
             const next = new Map();
+            const nextLegacyIds = new Set();
 
             snapshot.docs.forEach((docItem) => {
               const data = docItem.data();
@@ -47,6 +74,10 @@ export function WatchlistProvider({ children }) {
               const mediaType =
                 data.media_type || (isTyped ? docItem.id.split('_')[0] : 'movie');
               const key = isTyped ? docItem.id : makeKey('movie', docItem.id);
+
+              if (!isTyped) {
+                nextLegacyIds.add(docItem.id);
+              }
 
               // Dokumen format baru selalu menang atas dokumen format lama
               if (!isTyped && next.has(key)) return;
@@ -61,6 +92,7 @@ export function WatchlistProvider({ children }) {
               });
             });
 
+            legacyMovieIdsRef.current = nextLegacyIds;
             setEntries(next);
             setLoading(false);
           },
@@ -106,50 +138,109 @@ export function WatchlistProvider({ children }) {
     [entries]
   );
 
+  const isPending = useCallback(
+    (mediaType, id) => pendingIds.includes(makeKey(mediaType, id)),
+    [pendingIds]
+  );
+
   // Simpan atau perbarui satu entri. Field yang tidak diisi memakai nilai tersimpan.
   const saveEntry = useCallback(
     async (item, { status, userRating, review } = {}) => {
       if (!uid) throw new Error('Belum login');
+      if (!item?.id) return;
 
-      const key = makeKey(item.media_type, item.id);
+      const mediaType = item.media_type || (item.first_air_date ? 'tv' : 'movie');
+      const key = makeKey(mediaType, item.id);
+
+      // Cegah operasi ganda pada item yang sedang diproses
+      if (pendingKeysRef.current.has(key)) return;
+
       const existing = entries.get(key);
+      const nextStatus = status ?? existing?.status ?? 'watchlist';
+      const nextRating = Number(userRating ?? existing?.userRating ?? 0);
+      const nextReview = String(review ?? existing?.review ?? '').trim();
+      const nextTitle = String(
+        item.title || item.name || existing?.title || 'Untitled'
+      ).slice(0, 300);
+      const nextPoster = item.poster_path ?? existing?.poster_path ?? null;
+      const nextReleaseDate =
+        item.release_date || item.first_air_date || existing?.release_date || '';
+      const nextVoteAverage =
+        typeof item.vote_average === 'number'
+          ? item.vote_average
+          : (existing?.vote_average ?? 0);
 
-      const { db, doc, setDoc } = await loadFirestore();
-      await setDoc(doc(db, 'users', uid, 'watchlist', key), {
-        id: item.id,
-        media_type: item.media_type,
-        title: item.title,
-        poster_path: item.poster_path || null,
-        release_date: item.release_date || '',
-        vote_average: item.vote_average || 0,
-        status: status ?? existing?.status ?? 'watchlist',
-        userRating: userRating ?? existing?.userRating ?? 0,
-        review: (review ?? existing?.review ?? '').trim(),
-        // Pertahankan tanggal awal ditambahkan agar urutan tidak berubah saat rating diedit
-        addedAt: existing?.addedAt || new Date().toISOString(),
-      });
+      // Lewati penulisan Firestore jika tidak ada satu pun data yang berubah
+      if (
+        existing &&
+        existing.status === nextStatus &&
+        Number(existing.userRating || 0) === nextRating &&
+        (existing.review || '') === nextReview &&
+        existing.title === nextTitle &&
+        (existing.poster_path ?? null) === nextPoster
+      ) {
+        return;
+      }
+
+      setKeyPending(key, true);
+      try {
+        const { db, doc, setDoc } = await loadFirestore();
+        await setDoc(doc(db, 'users', uid, 'watchlist', key), {
+          id: Number(item.id),
+          media_type: mediaType,
+          title: nextTitle,
+          poster_path: nextPoster,
+          release_date: nextReleaseDate,
+          vote_average: nextVoteAverage,
+          status: nextStatus,
+          userRating: nextRating,
+          review: nextReview,
+          // Pertahankan tanggal awal ditambahkan agar urutan tidak berubah saat rating diedit
+          addedAt: existing?.addedAt || new Date().toISOString(),
+        });
+      } finally {
+        setKeyPending(key, false);
+      }
     },
-    [uid, entries]
+    [uid, entries, setKeyPending]
   );
 
   const removeEntry = useCallback(
     async (mediaType, id) => {
       if (!uid) throw new Error('Belum login');
 
-      const { db, doc, deleteDoc } = await loadFirestore();
-      const jobs = [deleteDoc(doc(db, 'users', uid, 'watchlist', makeKey(mediaType, id)))];
-      // Hapus juga dokumen format lama (ID numerik) khusus film
-      if (mediaType === 'movie') {
-        jobs.push(deleteDoc(doc(db, 'users', uid, 'watchlist', String(id))));
+      const key = makeKey(mediaType, id);
+      if (pendingKeysRef.current.has(key)) return;
+
+      setKeyPending(key, true);
+      try {
+        const { db, doc, deleteDoc } = await loadFirestore();
+        const jobs = [deleteDoc(doc(db, 'users', uid, 'watchlist', key))];
+
+        // Hapus dokumen format lama hanya jika benar-benar ada di snapshot
+        if (mediaType === 'movie' && legacyMovieIdsRef.current.has(String(id))) {
+          jobs.push(deleteDoc(doc(db, 'users', uid, 'watchlist', String(id))));
+        }
+
+        await Promise.all(jobs);
+      } finally {
+        setKeyPending(key, false);
       }
-      await Promise.all(jobs);
     },
-    [uid]
+    [uid, setKeyPending]
   );
 
   const value = useMemo(
-    () => ({ items, loading, getEntry, getStatus, saveEntry, removeEntry }),
-    [items, loading, getEntry, getStatus, saveEntry, removeEntry]
+    () => ({
+      items,
+      loading,
+      getEntry,
+      getStatus,
+      saveEntry,
+      removeEntry,
+      isPending,
+    }),
+    [items, loading, getEntry, getStatus, saveEntry, removeEntry, isPending]
   );
 
   return <WatchlistContext.Provider value={value}>{children}</WatchlistContext.Provider>;

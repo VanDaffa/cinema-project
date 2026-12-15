@@ -1,4 +1,5 @@
 import axios from "axios";
+import { fetchWithStability } from "../utils/requestCache";
 
 const BASE_URL = "/api/tmdb";
 
@@ -12,6 +13,7 @@ export const TITLE_LANGUAGE = 'en-US';
 
 const instance = axios.create({
   baseURL: BASE_URL,
+  timeout: 10000, // Batas waktu maksimal 10 detik untuk seluruh permintaan TMDB
 });
 
 const requests = {
@@ -26,22 +28,19 @@ const requests = {
   searchMovies: (query) => `/search/movie?query=${encodeURIComponent(query)}`,
 };
 
-// GET dengan cache singkat di memori. Dua komponen yang meminta URL yang sama pada saat
-// bersamaan (mis. hero dan baris "Trending") hanya memicu satu request, dan membuka kembali
-// beranda dalam beberapa menit tidak mengulang request. Hasil yang gagal tidak disimpan.
+// GET dengan Bounded LRU Cache (maks. 120 entri) + deduplikasi request bersamaan.
+// Tetap membungkus hasil ke dalam { data } agar kompatibel penuh dengan pemanggil Axios.
 const RESPONSE_CACHE_TTL_MS = 5 * 60 * 1000;
-const responseCache = new Map();
 
-export const cachedGet = (url, ttlMs = RESPONSE_CACHE_TTL_MS) => {
-  const hit = responseCache.get(url);
-  if (hit && hit.expires > Date.now()) return hit.promise;
+export const cachedGet = (url, ttlMs = RESPONSE_CACHE_TTL_MS, options = {}) => {
+  const fullUrl = url.startsWith(BASE_URL)
+    ? url
+    : `${BASE_URL}${url.startsWith("/") ? url : `/${url}`}`;
 
-  const promise = instance.get(url).catch((error) => {
-    responseCache.delete(url);
-    throw error;
-  });
-  responseCache.set(url, { promise, expires: Date.now() + ttlMs });
-  return promise;
+  return fetchWithStability(fullUrl, {
+    ttlMs,
+    signal: options.signal,
+  }).then((data) => ({ data }));
 };
 
 const tmdbService = {
@@ -77,9 +76,10 @@ const tmdbService = {
   },
 
   // Trending harian singkat untuk Zero-Query Dropdown di Navbar
-  getTrendingQuick: async () => {
+  getTrendingQuick: async ({ signal } = {}) => {
     const res = await instance.get("/trending/all/day", {
       params: { language: TITLE_LANGUAGE },
+      signal,
     });
     return (res.data.results || [])
       .filter((item) => item.media_type === "movie" || item.media_type === "tv")
@@ -87,7 +87,7 @@ const tmdbService = {
   },
 
   // Pencarian Multi-Kategori (Film, Serial TV, dan Aktor/Aktris)
-  searchMulti: async ({ query, page = 1 }) => {
+  searchMulti: async ({ query, page = 1 }, { signal } = {}) => {
     const res = await instance.get("/search/multi", {
       params: {
         query,
@@ -95,6 +95,7 @@ const tmdbService = {
         include_adult: false,
         language: TITLE_LANGUAGE,
       },
+      signal,
     });
 
     const rawResults = res.data.results || [];
@@ -114,7 +115,7 @@ const tmdbService = {
   },
 
   // Pencarian spesifik: 'movie' | 'tv' | 'person'
-  searchMedia: async ({ mediaType = "movie", query, page = 1, year = "" }) => {
+  searchMedia: async ({ mediaType = "movie", query, page = 1, year = "" }, { signal } = {}) => {
     const endpoint =
       mediaType === "person"
         ? "/search/person"
@@ -137,25 +138,29 @@ const tmdbService = {
       }
     }
 
-    const res = await instance.get(endpoint, { params });
+    const res = await instance.get(endpoint, { params, signal });
     return res.data;
   },
 
   // Eksplorasi & Filter: 'movie' | 'tv' | 'person'
-  discoverMedia: async ({
-    mediaType = "movie",
-    page = 1,
-    sortBy = "popularity.desc",
-    genreId = "",
-    year = "",
-    minRating = 0,
-  }) => {
+  discoverMedia: async (
+    {
+      mediaType = "movie",
+      page = 1,
+      sortBy = "popularity.desc",
+      genreId = "",
+      year = "",
+      minRating = 0,
+    },
+    { signal } = {}
+  ) => {
     if (mediaType === "person") {
       const res = await instance.get("/person/popular", {
         params: {
           page,
           language: TITLE_LANGUAGE,
         },
+        signal,
       });
       return res.data;
     }
@@ -179,7 +184,7 @@ const tmdbService = {
     }
     if (minRating > 0) params["vote_average.gte"] = minRating;
 
-    const res = await instance.get(endpoint, { params });
+    const res = await instance.get(endpoint, { params, signal });
     return res.data;
   },
 
@@ -207,7 +212,7 @@ const tmdbService = {
   getMediaDetail: async (mediaType = "movie", id) => {
     const prefix = mediaType === "tv" ? `/tv/${id}` : `/movie/${id}`;
     const [detailIdRes, detailEnRes, creditsRes, videosRes, recRes, providersRes] =
-      await Promise.all([
+      await Promise.allSettled([
         // Indonesia: sinopsis, tagline, genre, status
         instance.get(prefix, { params: { language: LANGUAGE } }),
         // Internasional: judul + cadangan sinopsis bila terjemahan Indonesia kosong
@@ -221,10 +226,16 @@ const tmdbService = {
         instance.get(`${prefix}/watch/providers`),
       ]);
 
-    const idProviders = providersRes.data?.results?.ID || null;
+    // Gagalkan hanya jika kedua request data utama tidak berhasil
+    if (detailIdRes.status === "rejected" && detailEnRes.status === "rejected") {
+      throw detailEnRes.reason || detailIdRes.reason;
+    }
 
-    const detailId = detailIdRes.data || {};
-    const detailEn = detailEnRes.data || {};
+    const detailId = detailIdRes.status === "fulfilled" ? detailIdRes.value.data || {} : {};
+    const detailEn = detailEnRes.status === "fulfilled" ? detailEnRes.value.data || {} : {};
+    const idProviders =
+      providersRes.status === "fulfilled" ? providersRes.value.data?.results?.ID || null : null;
+
     const hasIndonesianOverview = Boolean(detailId.overview);
 
     const detail = {
@@ -240,9 +251,9 @@ const tmdbService = {
 
     return {
       detail,
-      cast: creditsRes.data?.cast || [],
-      videos: videosRes.data?.results || [],
-      recommendations: recRes.data?.results || [],
+      cast: creditsRes.status === "fulfilled" ? creditsRes.value.data?.cast || [] : [],
+      videos: videosRes.status === "fulfilled" ? videosRes.value.data?.results || [] : [],
+      recommendations: recRes.status === "fulfilled" ? recRes.value.data?.results || [] : [],
       watchProviders: idProviders,
     };
   },

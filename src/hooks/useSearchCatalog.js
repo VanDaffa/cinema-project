@@ -1,7 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { tmdbService } from '../services/tmdb';
 import { addSearchHistory } from '../utils/history';
+
+const isAbortError = (error) =>
+  error?.name === 'AbortError' ||
+  error?.name === 'CanceledError' ||
+  error?.code === 'ERR_CANCELED';
 
 // Seluruh state halaman pencarian & eksplorasi: kata kunci, filter, paginasi, sinkronisasi URL,
 // dan pengambilan daftar film / serial TV / aktor dari TMDB.
@@ -29,6 +34,8 @@ export default function useSearchCatalog() {
   const [totalResults, setTotalResults] = useState(0);
   const [loading, setLoading] = useState(true);
 
+  const catalogRequestIdRef = useRef(0);
+
   // Sinkronkan state dengan parameter URL (mis. saat pencarian dilakukan dari Navbar)
   useEffect(() => {
     const qParam = searchParams.get('q') || '';
@@ -44,67 +51,88 @@ export default function useSearchCatalog() {
   }, [searchParams]);
 
   useEffect(() => {
-    let isMounted = true;
+    const controller = new AbortController();
+
     tmdbService
       .getGenres(mediaType)
       .then((list) => {
-        if (isMounted) setGenres(list);
+        if (!controller.signal.aborted) {
+          setGenres(list);
+        }
       })
-      .catch((err) => console.error('Gagal memuat genre:', err));
+      .catch((err) => {
+        if (!isAbortError(err)) {
+          console.error('Gagal memuat genre:', err);
+        }
+      });
 
     return () => {
-      isMounted = false;
+      controller.abort();
     };
   }, [mediaType]);
 
   useEffect(() => {
-    let isMounted = true;
+    const controller = new AbortController();
+    const requestId = ++catalogRequestIdRef.current;
 
     async function fetchCatalog() {
       setLoading(true);
       try {
         let data;
         if (activeQuery.trim()) {
-          data = await tmdbService.searchMedia({
-            mediaType,
-            query: activeQuery.trim(),
-            page,
-            year: selectedYear,
-          });
+          data = await tmdbService.searchMedia(
+            {
+              mediaType,
+              query: activeQuery.trim(),
+              page,
+              year: selectedYear,
+            },
+            { signal: controller.signal }
+          );
         } else {
-          data = await tmdbService.discoverMedia({
-            mediaType,
-            page,
-            sortBy,
-            genreId: selectedGenre,
-            year: selectedYear,
-            minRating,
-          });
+          data = await tmdbService.discoverMedia(
+            {
+              mediaType,
+              page,
+              sortBy,
+              genreId: selectedGenre,
+              year: selectedYear,
+              minRating,
+            },
+            { signal: controller.signal }
+          );
         }
 
-        if (isMounted) {
-          let results = data.results || [];
+        if (controller.signal.aborted || requestId !== catalogRequestIdRef.current) {
+          return;
+        }
 
-          if (mediaType !== 'person') {
-            results = results.filter((m) => m.poster_path);
-            if (activeQuery.trim()) {
-              if (selectedGenre) {
-                results = results.filter((m) => m.genre_ids?.includes(Number(selectedGenre)));
-              }
-              if (minRating > 0) {
-                results = results.filter((m) => (m.vote_average || 0) >= Number(minRating));
-              }
+        let results = data.results || [];
+
+        if (mediaType !== 'person') {
+          results = results.filter((m) => m.poster_path);
+          if (activeQuery.trim()) {
+            if (selectedGenre) {
+              results = results.filter((m) => m.genre_ids?.includes(Number(selectedGenre)));
+            }
+            if (minRating > 0) {
+              results = results.filter((m) => (m.vote_average || 0) >= Number(minRating));
             }
           }
-
-          setItems(results);
-          setTotalPages(Math.min(data.total_pages || 1, 500));
-          setTotalResults(data.total_results || 0);
         }
+
+        setItems(results);
+        setTotalPages(Math.min(data.total_pages || 1, 500));
+        setTotalResults(data.total_results || 0);
       } catch (error) {
-        console.error('Gagal mengambil katalog:', error);
+        if (isAbortError(error)) return;
+        if (requestId === catalogRequestIdRef.current) {
+          console.error('Gagal mengambil katalog:', error);
+        }
       } finally {
-        if (isMounted) setLoading(false);
+        if (!controller.signal.aborted && requestId === catalogRequestIdRef.current) {
+          setLoading(false);
+        }
       }
     }
 
@@ -112,7 +140,7 @@ export default function useSearchCatalog() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
     return () => {
-      isMounted = false;
+      controller.abort();
     };
   }, [mediaType, activeQuery, selectedGenre, selectedYear, minRating, sortBy, page]);
 
