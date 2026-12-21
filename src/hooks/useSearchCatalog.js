@@ -8,6 +8,65 @@ const isAbortError = (error) =>
   error?.name === 'CanceledError' ||
   error?.code === 'ERR_CANCELED';
 
+// Animasi scroll lembut dengan kurva easeInOutCubic & fungsi pembatalan aman
+function smoothScrollToTop(durationMs = 680) {
+  if (typeof window === 'undefined') return () => {};
+  const startY = window.scrollY || window.pageYOffset;
+  if (startY <= 4) return () => {};
+
+  const htmlEl = document.documentElement;
+
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    window.scrollTo(0, 0);
+    return () => {};
+  }
+
+  let animationFrameId = null;
+  let cancelled = false;
+  const startTime = performance.now();
+
+  // Tangguhkan sementara CSS scroll-behavior: smooth agar pergerakan RAF presisi
+  htmlEl.style.scrollBehavior = 'auto';
+
+  const cleanup = () => {
+    htmlEl.style.scrollBehavior = '';
+    window.removeEventListener('wheel', cancel);
+    window.removeEventListener('touchstart', cancel);
+  };
+
+  const cancel = () => {
+    if (cancelled) return;
+    cancelled = true;
+    if (animationFrameId) cancelAnimationFrame(animationFrameId);
+    cleanup();
+  };
+
+  window.addEventListener('wheel', cancel, { passive: true, once: true });
+  window.addEventListener('touchstart', cancel, { passive: true, once: true });
+
+  const easeInOutCubic = (t) =>
+    t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+  const step = (currentTime) => {
+    if (cancelled) return;
+    const elapsed = currentTime - startTime;
+    const progress = Math.min(elapsed / durationMs, 1);
+    const eased = easeInOutCubic(progress);
+
+    window.scrollTo(0, Math.round(startY * (1 - eased)));
+
+    if (progress < 1) {
+      animationFrameId = requestAnimationFrame(step);
+    } else {
+      cancelled = true;
+      cleanup();
+    }
+  };
+
+  animationFrameId = requestAnimationFrame(step);
+  return cancel;
+}
+
 // Seluruh state halaman pencarian & eksplorasi: kata kunci, filter, paginasi, sinkronisasi URL,
 // dan pengambilan daftar film / serial TV / aktor dari TMDB.
 export default function useSearchCatalog() {
@@ -35,6 +94,7 @@ export default function useSearchCatalog() {
   const [loading, setLoading] = useState(true);
 
   const catalogRequestIdRef = useRef(0);
+  const previousPageRef = useRef(page);
 
   // Sinkronkan state dengan parameter URL (mis. saat pencarian dilakukan dari Navbar)
   useEffect(() => {
@@ -137,10 +197,19 @@ export default function useSearchCatalog() {
     }
 
     fetchCatalog();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    // Gulir lembut ke atas saat berpindah halaman atau ketika posisi layar sedang jauh di bawah
+    let cancelScroll = null;
+    const isPageTurn = previousPageRef.current !== page;
+    previousPageRef.current = page;
+
+    if (isPageTurn || window.scrollY > 260) {
+      cancelScroll = smoothScrollToTop(680);
+    }
 
     return () => {
       controller.abort();
+      cancelScroll?.();
     };
   }, [mediaType, activeQuery, selectedGenre, selectedYear, minRating, sortBy, page]);
 

@@ -3,7 +3,12 @@ import toast from 'react-hot-toast';
 import { tmdbService } from '../services/tmdb';
 
 // Fitur "Pilihkan Film/Serial Acak" sesuai jenis dan filter yang sedang aktif.
-export default function useRandomPick({ mediaType, selectedGenre, minRating }) {
+export default function useRandomPick({
+  mediaType,
+  selectedGenre,
+  selectedYear = '',
+  minRating,
+}) {
   const [randomPick, setRandomPick] = useState(null);
   const [isPickingRandom, setIsPickingRandom] = useState(false);
 
@@ -14,6 +19,7 @@ export default function useRandomPick({ mediaType, selectedGenre, minRating }) {
       const pick = await tmdbService.getRandomPick({
         mediaType,
         genreId: selectedGenre,
+        year: selectedYear,
         minRating: minRating > 0 ? minRating : 6.5,
       });
       if (!pick) {

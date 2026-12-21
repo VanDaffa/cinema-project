@@ -5,8 +5,6 @@ import useRandomPick from '../hooks/useRandomPick';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import SearchHeader from '../components/search/SearchHeader';
-import MediaTypeSwitch from '../components/search/MediaTypeSwitch';
-import SearchForm from '../components/search/SearchForm';
 import FilterBar from '../components/search/FilterBar';
 import CatalogSkeleton from '../components/search/CatalogSkeleton';
 import PersonGrid from '../components/search/PersonGrid';
@@ -23,6 +21,7 @@ const SearchScreen = () => {
   const { randomPick, isPickingRandom, randomize, clearRandomPick } = useRandomPick({
     mediaType,
     selectedGenre: search.selectedGenre,
+    selectedYear: search.selectedYear,
     minRating: search.minRating,
   });
 
@@ -32,6 +31,8 @@ const SearchScreen = () => {
     clearRandomPick();
     navigate(targetPath);
   };
+
+  const catalogKey = `${mediaType}-${search.page}-${search.selectedGenre}-${search.selectedYear}-${search.minRating}-${search.sortBy}-${search.activeQuery}`;
 
   return (
     <div className="bg-[#090D16] min-h-screen text-[#F1F5F9] flex flex-col relative overflow-x-hidden">
@@ -55,61 +56,51 @@ const SearchScreen = () => {
           onRandomize={randomize}
         />
 
-        {/* Panel Pencarian, Sakelar 3 Kategori & Filter */}
-        <div className="bg-[#111827]/85 backdrop-blur-xl border border-white/10 rounded-2xl p-4 sm:p-5 mb-8 shadow-2xl shadow-black/40">
-          <div className="flex flex-col lg:flex-row gap-3">
-            <MediaTypeSwitch mediaType={mediaType} onSwitch={search.switchMediaType} />
-            <SearchForm
-              mediaType={mediaType}
-              typeLabel={search.typeLabel}
-              queryInput={search.queryInput}
-              onQueryChange={search.setQueryInput}
-              onSubmit={search.submitSearch}
-              onClear={search.clearQuery}
-            />
-          </div>
+        {/* Panel Kontrol Terpadu & Minimalis */}
+        <FilterBar
+          mediaType={mediaType}
+          onSwitchMediaType={search.switchMediaType}
+          genres={search.genres}
+          selectedGenre={search.selectedGenre}
+          selectedYear={search.selectedYear}
+          minRating={search.minRating}
+          sortBy={search.sortBy}
+          sortDisabled={Boolean(search.activeQuery.trim())}
+          activeQuery={search.activeQuery}
+          onClearQuery={search.clearQuery}
+          onGenreChange={search.changeGenre}
+          onYearChange={search.changeYear}
+          onRatingChange={search.changeMinRating}
+          onSortChange={search.changeSortBy}
+          onReset={search.resetFilters}
+        />
 
-          {mediaType !== 'person' && (
-            <FilterBar
-              genres={search.genres}
-              selectedGenre={search.selectedGenre}
-              selectedYear={search.selectedYear}
-              minRating={search.minRating}
-              sortBy={search.sortBy}
-              sortDisabled={Boolean(search.activeQuery.trim())}
-              activeQuery={search.activeQuery}
-              onClearQuery={search.clearQuery}
-              onGenreChange={search.changeGenre}
-              onYearChange={search.changeYear}
-              onRatingChange={search.changeMinRating}
-              onSortChange={search.changeSortBy}
-              onReset={search.resetFilters}
-            />
-          )}
-        </div>
-
-        {/* Hasil Katalog */}
+        {/* Hasil Katalog: skeleton saat memuat, animasi panel & kartu beruntun saat data siap */}
         {loading ? (
           <CatalogSkeleton />
-        ) : items.length > 0 ? (
-          <>
-            {mediaType === 'person' ? (
-              <PersonGrid people={items} />
-            ) : (
-              <MediaGrid items={items} mediaType={mediaType} />
-            )}
-
-            {totalPages > 1 && (
-              <Pagination
-                page={search.page}
-                totalPages={totalPages}
-                onPrev={search.goToPreviousPage}
-                onNext={search.goToNextPage}
-              />
-            )}
-          </>
         ) : (
-          <EmptyResults typeLabel={search.typeLabel} onReset={search.resetFilters} />
+          <div key={catalogKey} className="animate-panel-enter">
+            {items.length > 0 ? (
+              <>
+                {mediaType === 'person' ? (
+                  <PersonGrid people={items} stagger />
+                ) : (
+                  <MediaGrid items={items} mediaType={mediaType} stagger />
+                )}
+
+                {totalPages > 1 && (
+                  <Pagination
+                    page={search.page}
+                    totalPages={totalPages}
+                    onPrev={search.goToPreviousPage}
+                    onNext={search.goToNextPage}
+                  />
+                )}
+              </>
+            ) : (
+              <EmptyResults typeLabel={search.typeLabel} onReset={search.resetFilters} />
+            )}
+          </div>
         )}
       </main>
 

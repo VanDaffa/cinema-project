@@ -32,11 +32,6 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-/* Smooth Scroll Global */
-html {
-  scroll-behavior: smooth;
-}
-
 /* Animasi Transisi Halaman (GPU Composited: hanya transform & opacity) */
 @keyframes pageEnter {
   0% {

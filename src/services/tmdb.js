@@ -166,12 +166,17 @@ const tmdbService = {
     }
 
     const endpoint = mediaType === "tv" ? "/discover/tv" : "/discover/movie";
+    const resolvedSortBy =
+      mediaType === "tv" && sortBy === "primary_release_date.desc"
+        ? "first_air_date.desc"
+        : sortBy;
+
     const params = {
       page,
-      sort_by: sortBy,
+      sort_by: resolvedSortBy,
       include_adult: false,
       language: TITLE_LANGUAGE,
-      "vote_count.gte": sortBy === "vote_average.desc" ? 200 : 20,
+      "vote_count.gte": resolvedSortBy === "vote_average.desc" ? 200 : 20,
     };
 
     if (genreId) params.with_genres = genreId;
@@ -191,18 +196,34 @@ const tmdbService = {
   getRandomPick: async ({
     mediaType = "movie",
     genreId = "",
+    year = "",
     minRating = 6.5,
   }) => {
-    const randomPage = Math.floor(Math.random() * 10) + 1;
-    const data = await tmdbService.discoverMedia({
+    const baseParams = {
       mediaType,
-      page: randomPage,
       sortBy: "popularity.desc",
       genreId,
+      year,
       minRating,
-    });
-    const candidates = (data.results || []).filter((item) => item.poster_path);
+    };
+
+    const firstPage = await tmdbService.discoverMedia({ ...baseParams, page: 1 });
+    const maxPage = Math.min(firstPage.total_pages || 1, 10);
+
+    let data = firstPage;
+    if (maxPage > 1) {
+      const randomPage = Math.floor(Math.random() * maxPage) + 1;
+      if (randomPage !== 1) {
+        data = await tmdbService.discoverMedia({ ...baseParams, page: randomPage });
+      }
+    }
+
+    let candidates = (data.results || []).filter((item) => item.poster_path);
+    if (candidates.length === 0 && data !== firstPage) {
+      candidates = (firstPage.results || []).filter((item) => item.poster_path);
+    }
     if (candidates.length === 0) return null;
+
     const randomIndex = Math.floor(Math.random() * candidates.length);
     const pick = { ...candidates[randomIndex], media_type: mediaType };
     const [withOverview] = await tmdbService.withLocalizedOverview([pick]);
