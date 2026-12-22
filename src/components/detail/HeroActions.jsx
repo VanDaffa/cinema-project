@@ -13,7 +13,7 @@ const HeroActions = ({
     {hasTrailer && (
       <a
         href="#video-player-section"
-        className="inline-flex items-center gap-2 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white px-6 py-3 rounded-full text-sm font-semibold shadow-lg shadow-red-600/25 transition-all"
+        className="inline-flex items-center gap-2 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 active:scale-[0.97] text-white px-6 py-3 rounded-full text-sm font-semibold shadow-lg shadow-red-600/25 transition-all duration-200"
       >
         <HiPlay className="w-5 h-5" />
         <span>Tonton Trailer</span>
@@ -24,10 +24,11 @@ const HeroActions = ({
       type="button"
       onClick={onToggleWatchlist}
       disabled={isSaving}
-      className={`inline-flex items-center gap-2 px-5 py-3 rounded-full text-sm font-semibold border backdrop-blur-md transition-all ${
+      aria-pressed={journalStatus === 'watchlist'}
+      className={`inline-flex items-center gap-2 px-5 py-3 rounded-full text-sm font-semibold border backdrop-blur-md active:scale-[0.97] transition-all duration-200 disabled:opacity-60 disabled:cursor-wait ${
         journalStatus === 'watchlist'
           ? 'bg-red-600/20 border-red-500/60 text-red-300 hover:bg-red-600/30'
-          : 'bg-white/10 border-white/15 text-[#F1F5F9] hover:bg-white/15'
+          : 'bg-white/10 border-white/15 text-[#F1F5F9] hover:bg-white/15 hover:border-white/25'
       }`}
     >
       {journalStatus === 'watchlist' ? (
@@ -47,10 +48,11 @@ const HeroActions = ({
       type="button"
       onClick={onMarkAsWatched}
       disabled={isSaving}
-      className={`inline-flex items-center gap-2 px-5 py-3 rounded-full text-sm font-semibold border backdrop-blur-md transition-all ${
+      aria-pressed={journalStatus === 'watched'}
+      className={`inline-flex items-center gap-2 px-5 py-3 rounded-full text-sm font-semibold border backdrop-blur-md active:scale-[0.97] transition-all duration-200 disabled:opacity-60 disabled:cursor-wait ${
         journalStatus === 'watched'
           ? 'bg-emerald-600/20 border-emerald-500/60 text-emerald-300 hover:bg-emerald-600/30'
-          : 'bg-white/10 border-white/15 text-[#F1F5F9] hover:bg-white/15'
+          : 'bg-white/10 border-white/15 text-[#F1F5F9] hover:bg-white/15 hover:border-white/25'
       }`}
     >
       <HiCheckCircle

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import { useWatchlist } from '../context/WatchlistContext';
@@ -13,6 +13,7 @@ export default function useJournal({ detail, mediaType, title, releaseDate }) {
   const [userRating, setUserRating] = useState(0);
   const [reviewText, setReviewText] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const journalEntry = detail?.id ? getEntry(mediaType, detail.id) : null;
   const journalStatus = journalEntry?.status ?? null; // null | 'watchlist' | 'watched'
@@ -27,6 +28,9 @@ export default function useJournal({ detail, mediaType, title, releaseDate }) {
     setReviewText(savedReview);
   }, [detail?.id, mediaType, savedRating, savedReview]);
 
+  const hasUnsavedChanges =
+    userRating !== savedRating || reviewText.trim() !== savedReview.trim();
+
   // Simpan atau perbarui status Watchlist / Watched di Firestore
   const saveJournalEntry = async ({
     nextStatus,
@@ -38,8 +42,10 @@ export default function useJournal({ detail, mediaType, title, releaseDate }) {
       toast.error('Silakan login terlebih dahulu untuk mencatat ke Jurnal & Watchlist.');
       return false;
     }
-    if (isSaving || !detail?.id) return false;
+    if (savingRef.current || !detail?.id) return false;
 
+    const sanitizedReview = typeof nextReview === 'string' ? nextReview.trim() : '';
+    savingRef.current = true;
     setIsSaving(true);
 
     try {
@@ -52,10 +58,11 @@ export default function useJournal({ detail, mediaType, title, releaseDate }) {
           release_date: releaseDate,
           vote_average: detail.vote_average,
         },
-        { status: nextStatus, userRating: nextRating, review: nextReview },
+        { status: nextStatus, userRating: nextRating, review: sanitizedReview },
       );
 
       setUserRating(nextRating);
+      setReviewText(sanitizedReview);
       if (successMessage) toast.success(successMessage);
       return true;
     } catch (error) {
@@ -65,23 +72,24 @@ export default function useJournal({ detail, mediaType, title, releaseDate }) {
       );
       return false;
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   };
 
   // Kosongkan skor & catatan; status (watchlist / watched) tetap dipertahankan
   const clearNotes = async () => {
-    const saved = await saveJournalEntry({
+    await saveJournalEntry({
       nextStatus: journalStatus,
       nextRating: 0,
       nextReview: '',
       successMessage: 'Skor dan catatan dikosongkan.',
     });
-    if (saved) setReviewText('');
   };
 
   const removeFromCollection = async () => {
-    if (!user || !detail?.id || isSaving) return;
+    if (!user || !detail?.id || savingRef.current) return;
+    savingRef.current = true;
     setIsSaving(true);
 
     try {
@@ -93,6 +101,7 @@ export default function useJournal({ detail, mediaType, title, releaseDate }) {
       console.error('Gagal menghapus dari koleksi:', error);
       toast.error(getFriendlyActionError(error, 'Gagal menghapus tayangan dari koleksi.'));
     } finally {
+      savingRef.current = false;
       setIsSaving(false);
     }
   };
@@ -109,6 +118,10 @@ export default function useJournal({ detail, mediaType, title, releaseDate }) {
   };
 
   const markAsWatched = () => {
+    if (journalStatus === 'watched') {
+      toast('Tayangan ini sudah ada di daftar Sudah Ditonton.');
+      return;
+    }
     saveJournalEntry({
       nextStatus: 'watched',
       successMessage: `"${title}" ditandai Sudah Ditonton.`,
@@ -117,6 +130,7 @@ export default function useJournal({ detail, mediaType, title, releaseDate }) {
 
   // Simpan skor & catatan dari panel jurnal
   const saveNotes = () => {
+    if (!journalStatus) return;
     saveJournalEntry({
       nextStatus: journalStatus,
       nextRating: userRating,
@@ -132,6 +146,7 @@ export default function useJournal({ detail, mediaType, title, releaseDate }) {
     reviewText,
     setReviewText,
     isSaving,
+    hasUnsavedChanges,
     toggleWatchlist,
     markAsWatched,
     saveNotes,

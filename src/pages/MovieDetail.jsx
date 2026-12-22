@@ -44,18 +44,46 @@ const MovieDetail = () => {
     watchProviders,
   } = useMediaDetail(mediaType, id);
 
+  // Lompat instan ke atas halaman tanpa bentrok dengan CSS scroll-behavior: smooth global
   useEffect(() => {
+    const htmlEl = document.documentElement;
+    const prevBehavior = htmlEl.style.scrollBehavior;
+    htmlEl.style.scrollBehavior = 'auto';
     window.scrollTo(0, 0);
+    htmlEl.style.scrollBehavior = prevBehavior;
     setIsTheaterMode(false);
   }, [id, mediaType]);
+
+  // Tutup Theater Mode dengan tombol Escape
+  useEffect(() => {
+    if (!isTheaterMode) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setIsTheaterMode(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isTheaterMode]);
 
   const title = getDisplayTitle(detail);
   const releaseDate = detail?.release_date || detail?.first_air_date || '';
   const releaseYear = releaseDate ? releaseDate.slice(0, 4) : 'TBA';
   const secondaryTitle = getSecondaryTitle(detail);
   const localizedTitle = detail?.localizedTitle || '';
+  const normalizeText = (val) => val.trim().toLowerCase();
   const showLocalizedTitle =
-    localizedTitle && localizedTitle !== title && localizedTitle !== secondaryTitle;
+    localizedTitle &&
+    normalizeText(localizedTitle) !== normalizeText(title) &&
+    normalizeText(localizedTitle) !== normalizeText(secondaryTitle);
+
+  // Perbarui judul tab browser saat detail tayangan berhasil dimuat
+  useEffect(() => {
+    if (!detail?.id || !title) return undefined;
+    const previousTitle = document.title;
+    document.title = `${title}${releaseYear !== 'TBA' ? ` (${releaseYear})` : ''} — CINEMAXII`;
+    return () => {
+      document.title = previousTitle;
+    };
+  }, [detail?.id, title, releaseYear]);
 
   const journal = useJournal({ detail, mediaType, title, releaseDate });
 
@@ -64,6 +92,7 @@ const MovieDetail = () => {
 
   const validSeasons =
     mediaType === 'tv' ? (detail.seasons || []).filter((s) => s.episode_count > 0) : [];
+  const isStickyVisible = showStickyBar && !isTheaterMode;
 
   return (
     <div className="bg-[#090D16] min-h-screen text-[#F1F5F9] flex flex-col relative">
@@ -80,13 +109,14 @@ const MovieDetail = () => {
 
       {/* Sticky Quick-Action Sub-Bar */}
       <div
-        className={`fixed top-16 inset-x-0 z-40 bg-[#090D16]/90 backdrop-blur-xl border-b border-white/10 shadow-2xl shadow-black/50 transition-all duration-300 ${
-          showStickyBar && !isTheaterMode
+        aria-hidden={!isStickyVisible}
+        className={`fixed top-16 inset-x-0 z-40 bg-[#090D16]/90 backdrop-blur-xl border-b border-white/10 shadow-2xl shadow-black/50 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isStickyVisible
             ? 'translate-y-0 opacity-100'
             : '-translate-y-full opacity-0 pointer-events-none'
         }`}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-3 sm:gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <PosterImage
               path={detail.poster_path}
@@ -97,7 +127,7 @@ const MovieDetail = () => {
             />
             <div className="min-w-0">
               <p className="text-sm font-bold text-[#F1F5F9] truncate">{title}</p>
-              <div className="flex items-center gap-2 text-[11px] text-slate-400">
+              <div className="flex items-center gap-2 text-[11px] text-slate-400 tabular-nums">
                 <span>{releaseYear}</span>
                 <span>•</span>
                 <span className="inline-flex items-center gap-0.5 text-amber-400 font-semibold">
@@ -108,13 +138,16 @@ const MovieDetail = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {mainTrailerKey && (
               <a
                 href="#video-player-section"
-                className="inline-flex items-center gap-1.5 bg-red-600 hover:bg-red-500 text-white text-xs font-semibold px-3.5 py-1.5 rounded-full transition-colors"
+                tabIndex={isStickyVisible ? 0 : -1}
+                aria-label="Loncat ke trailer"
+                title="Tonton Trailer"
+                className="inline-flex items-center justify-center gap-1.5 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white text-xs font-semibold h-8 px-2.5 sm:px-3.5 rounded-full active:scale-95 transition-all"
               >
-                <HiPlay className="w-3.5 h-3.5" />
+                <HiPlay className="w-3.5 h-3.5 shrink-0" />
                 <span className="hidden sm:inline">Trailer</span>
               </a>
             )}
@@ -122,7 +155,15 @@ const MovieDetail = () => {
               type="button"
               onClick={journal.toggleWatchlist}
               disabled={journal.isSaving}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+              tabIndex={isStickyVisible ? 0 : -1}
+              aria-pressed={journal.journalStatus === 'watchlist'}
+              aria-label={
+                journal.journalStatus === 'watchlist' ? 'Di Watchlist' : 'Tambah ke Watchlist'
+              }
+              title={
+                journal.journalStatus === 'watchlist' ? 'Di Watchlist' : 'Tambah ke Watchlist'
+              }
+              className={`inline-flex items-center justify-center gap-1.5 h-8 px-2.5 sm:px-3.5 rounded-full text-xs font-semibold border active:scale-95 transition-all disabled:opacity-60 disabled:cursor-wait ${
                 journal.journalStatus === 'watchlist'
                   ? 'bg-red-600/20 border-red-500/50 text-red-300'
                   : 'bg-white/5 border-white/15 text-[#F1F5F9] hover:bg-white/10'
@@ -130,13 +171,13 @@ const MovieDetail = () => {
             >
               {journal.journalStatus === 'watchlist' ? (
                 <>
-                  <HiCheck className="w-3.5 h-3.5 text-red-400" />
-                  <span>Di Watchlist</span>
+                  <HiCheck className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                  <span className="hidden sm:inline">Di Watchlist</span>
                 </>
               ) : (
                 <>
-                  <HiPlus className="w-3.5 h-3.5" />
-                  <span>Watchlist</span>
+                  <HiPlus className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">Watchlist</span>
                 </>
               )}
             </button>
@@ -144,14 +185,20 @@ const MovieDetail = () => {
               type="button"
               onClick={journal.markAsWatched}
               disabled={journal.isSaving}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+              tabIndex={isStickyVisible ? 0 : -1}
+              aria-pressed={journal.journalStatus === 'watched'}
+              aria-label={
+                journal.journalStatus === 'watched' ? 'Sudah Ditonton' : 'Tandai Selesai'
+              }
+              title={journal.journalStatus === 'watched' ? 'Sudah Ditonton' : 'Tandai Selesai'}
+              className={`inline-flex items-center justify-center gap-1.5 h-8 px-2.5 sm:px-3.5 rounded-full text-xs font-semibold border active:scale-95 transition-all disabled:opacity-60 disabled:cursor-wait ${
                 journal.journalStatus === 'watched'
                   ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300'
                   : 'bg-white/5 border-white/15 text-[#F1F5F9] hover:bg-white/10'
               }`}
             >
               <HiCheckCircle
-                className={`w-3.5 h-3.5 ${
+                className={`w-3.5 h-3.5 shrink-0 ${
                   journal.journalStatus === 'watched' ? 'text-emerald-400' : 'text-slate-400'
                 }`}
               />
@@ -164,6 +211,7 @@ const MovieDetail = () => {
       </div>
 
       <DetailHero
+        key={`${mediaType}-${detail.id}`}
         detail={detail}
         mediaType={mediaType}
         title={title}
@@ -216,6 +264,7 @@ const MovieDetail = () => {
                 onSave={journal.saveNotes}
                 onClear={journal.clearNotes}
                 onRemove={journal.removeFromCollection}
+                hasUnsavedChanges={journal.hasUnsavedChanges}
               />
             )}
 
@@ -230,7 +279,9 @@ const MovieDetail = () => {
         </div>
 
         {collectionData && collectionData.parts?.length > 1 && (
-          <CollectionSection collection={collectionData} currentId={detail.id} />
+          <div className="animate-panel-enter">
+            <CollectionSection collection={collectionData} currentId={detail.id} />
+          </div>
         )}
 
         {recommendations.length > 0 && (
